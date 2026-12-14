@@ -18,6 +18,10 @@ dependencies:
   # Strategy 1: assembly comparison
   - syri=1.8.2
 
+  # Strategy 1, HiFi reads
+  - pbmm2=1.17.0
+  - pbsv=2.6.0
+
   # Strategy 2: paired-end short-read variant calling
   - bwa=0.7.19
   - fastp=0.24.0

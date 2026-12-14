@@ -1,21 +1,39 @@
-# InDelMarker: three workflows with runnable example data
+# InDelMarker
 
-InDelMarker develops candidate InDel markers from genome assemblies (Strategy I), paired-end reads or prealigned BAMs (Strategy II), or local gene alignments (Strategy III). Strategies I and II produce an Excel primer workbook; Strategy III produces alignments for manual marker selection. Candidate designs still require experimental PCR validation.
+InDelMarker implements three CornMarker strategies for developing InDel markers. Strategy I accepts either genome assemblies or PacBio HiFi reads. Strategy II processes paired-end reads or indexed parental BAMs. Strategy III generates parental gene alignments for manual inspection.
 
-## Download, install, and run
+## Quick start for Linux
 
-### Offline installation
-
-Download the complete **Linux x86_64 / glibc >= 2.28 offline bundle** and its checksum from [Releases](https://github.com/xingguowu/IndelMarker/releases). Copy them to the offline computer, verify the checksum, and extract the bundle. Inside its directory, run:
+Download the [complete offline bundle](https://github.com/xingguowu/IndelMarker/releases/download/pacbio-2026.12.14/InDelMarker-linux-x86_64.tar.gz) and its [SHA-256 checksums](https://github.com/xingguowu/IndelMarker/releases/download/pacbio-2026.12.14/InDelMarker-SHA256SUMS.txt). Use x86-64 Linux with glibc 2.28 or later. The full bundle includes the runtime and all four examples below.
 
 ```bash
-bash scripts/install_offline_linux.sh
-bash scripts/run_offline_examples.sh --suite all --cores 2
+grep '  InDelMarker-linux-x86_64.tar.gz$' InDelMarker-SHA256SUMS.txt | sha256sum -c -
+tar -xzf InDelMarker-linux-x86_64.tar.gz
+cd InDelMarker
+bash install.sh
 ```
 
-The bundle includes Python, Java, every workflow program, both example datasets, exact package/build records, and upstream notices. The offline computer needs no Conda installation, dependency solving, or Internet connection. See [offline installation and compatibility](docs/OFFLINE_INSTALL.md). The ordinary **Code → Download ZIP** source archive contains no binary runtime.
+| Command | Analysis | Example |
+| --- | --- | --- |
+| `./indelmarker assemblies` | I · Genome assemblies | B73 and Ames21814 assembly segments |
+| `./indelmarker pacbio` | I · PacBio reads | 37,360 HiFi reads aligned to full B73 chromosome 3 |
+| `./indelmarker reads` | II · Paired-end reads | Simulated reads from two maize haplotypes |
+| `./indelmarker genes` | III · Gene alignments | Ten genes and their parental sequences |
 
-### Online installation
+### PacBio reads
+
+The [HiFi example](examples/pacbio/README.md) aligns reads with pbmm2 1.17.0 and calls variants with pbsv 2.6.0. It retains 100–500 bp PASS insertions and deletions with explicit alleles. Primer3 uses 500-bp flanks and an 80–1,000 bp product range. The example yielded 779 candidates, of which 772 loci had 2,303 primer pairs. The 195–201.4 Mb interval contained 241 loci with 723 pairs.
+
+```bash
+./indelmarker pacbio
+bash scripts/run_offline.sh python scripts/check_pacbio.py
+```
+
+The results are in `results/pacbio/strategy1/loci.tsv` and `results/pacbio/primer3/primer_markers.xlsx`. The separate check compares variant identities and ranked primer sequences and product sizes against the web case. The workbook also retains seven rows with no primer pair. Verify primer specificity and validate selected markers experimentally.
+
+For another sample, copy `examples/pacbio/config.yaml` to `my-pacbio.yaml`. Set a new output directory, reference FASTA, exact chromosome name, HiFi reads and sample ID. Run `./indelmarker my-pacbio.yaml`. The [source archive](https://github.com/xingguowu/IndelMarker/releases/download/pacbio-2026.12.14/InDelMarker-source.tar.gz) and Git checkout omit binary dependencies and the two large HiFi inputs. The older 20-Mb example below uses a different reference interval.
+
+## Online installation from source
 
 Use **Linux x86_64** with Conda installed for the complete three-strategy environment. The small examples use two cores; allow approximately 4 GB RAM and space for the Conda packages. The example runner defaults to a 2-GB Java heap unless `JAVA_TOOL_OPTIONS` is already set. Production maize analyses require substantially more memory, storage, and time.
 
@@ -103,7 +121,7 @@ The downloader retrieves all 88 lossless archive parts and seven companion files
 | II: primer workbook | `demo/work/strategy2/primer3/primer_markers.xlsx` | `examples/maize/results/strategy2/primer3/primer_markers.xlsx` |
 | III: alignment manifest | `demo/work/strategy3/strategy3/alignment/manifest.tsv` | `examples/maize/results/strategy3/strategy3/alignment/manifest.tsv` |
 
-Each strategy also writes `validation.json` under its output directory. The workbook contains the locus, alleles, InDel length, template sequence, and up to three primer pairs with predicted reference product sizes. It does not establish PCR success or genome-wide primer specificity.
+The small-suite runner also writes `validation.json` under its output directory. The workbook contains the locus, alleles, InDel length, template sequence, and up to three primer pairs with predicted reference product sizes. It does not establish PCR success or genome-wide primer specificity.
 
 ## Run your own data
 
@@ -123,11 +141,11 @@ bash scripts/run_offline.sh snakemake --snakefile Snakefile --configfile config.
   --cores 16 --printshellcmds --rerun-incomplete --latency-wait 60
 ```
 
-- **Strategy I:** two sufficiently contiguous assemblies with the same requested chromosome identifier. Default InDel filter: 300–500 bp. Alignment quality and assembly gaps affect calls.
+- **Strategy I:** two sufficiently contiguous assemblies with the same requested chromosome identifier. The assembly example uses a 100–500 bp InDel filter. Alignment quality and assembly gaps affect calls.
 - **Strategy II:** paired reads or existing coordinate-sorted, indexed BAMs for two diploid parents, named `p1` and `p2`, against a common reference. For existing alignments, set `strategy2.input_type: bam` and provide `bam`/`bai` paths for both parents; this skips FASTQ cleaning, mapping and duplicate marking. Default filter: 20–100 bp and `0/0` versus `1/1`. Optional `strategy2.intervals` restricts variant calling while retaining mapping against the complete reference. This configuration is not a pooled BSA calling model. Variant quality, depth, primer-binding conservation, and PCR performance require additional assessment for biological use.
 - **Strategy III:** BED/GFF3 annotation, longest-CDS FASTA, two genome FASTAs, and a target interval. It writes per-gene MAFFT alignments and does not automatically design primers.
 
-The default Primer3 settings are 400-bp flanks, 250–700-bp reference products, up to three pairs, 18–26-bp primers (optimum 24), Tm 57–60 °C, GC 40–60%, no Ns, and maximum poly-X of four. Settings use the snake_case keys shown in `config.yaml`.
+For the small assembly and short-read examples, the Primer3 settings are 400-bp flanks, 250–700-bp reference products, up to three pairs, 18–26-bp primers (optimum 24), Tm 57–60 °C, GC 40–60%, no Ns, and maximum poly-X of four. Settings use the snake_case keys shown in `config.yaml`.
 
 ## Troubleshooting
 

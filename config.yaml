@@ -6,6 +6,8 @@ threads: 8
 tools:
   samtools: samtools
   minimap2: minimap2
+  pbmm2: pbmm2
+  pbsv: pbsv
   syri: syri
   bcftools: bcftools
   bwa: bwa
@@ -18,7 +20,7 @@ tools:
   python: python3
 
 primer3:
-  # Parameters transcribed from the Nature Protocols manuscript (Table 12).
+  # Defaults for the original small examples. The HiFi profile overrides these values.
   flank: 400                     # Sequence on each side of the InDel (bp)
   product_size_range: "250-700" # Desired amplicon size range (bp)
   num_return: 3                  # Maximum candidate primer pairs per marker
@@ -34,11 +36,12 @@ primer3:
   max_poly_x: 4
 
 strategy1:
+  mode: assemblies  # or pacbio, as in examples/pacbio/config.yaml
   reference: /path/to/reference.fa
   query: /path/to/query.fa
   chromosome: chr1
   preset: asm5
-  min_indel_length: 300
+  min_indel_length: 100
   max_indel_length: 500
 
 strategy2:
@@ -51,7 +54,7 @@ strategy2:
     p2: {r1: /path/to/p2.R1.fastq.gz, r2: /path/to/p2.R2.fastq.gz}
   min_indel_length: 20
   max_indel_length: 100
-  genotype_mode: A  # A=0/0 vs 1/1; B also retains strict het-versus-homozygous contrasts
+  genotype_mode: A  # A=0/0 vs 1/1; B also accepts 1/1 vs 0/1
   # Optional per-job limits. By default, P1 and P2 each receive half of `threads`,
   # allowing both parental samples to process concurrently.
   # fastp_threads: 16

@@ -1,0 +1,25 @@
+strategy: "1"
+outdir: results/pacbio
+threads: 8
+strategy1:
+  mode: pacbio
+  reference: examples/pacbio/B73.chr3.fa
+  chromosome: chr3
+  reads: "examples/pacbio/Example hifi.fastq.gz"
+  sample: Ames21814
+  min_indel_length: 100
+  max_indel_length: 500
+primer3:
+  flank: 500
+  product_size_range: "80-1000"
+  num_return: 3
+  min_primer_size: 18
+  optimal_primer_size: 24
+  max_primer_size: 28
+  min_tm: 57
+  optimal_tm: 60
+  max_tm: 65
+  min_gc_percent: 40
+  max_gc_percent: 60
+  max_ns_accepted: 0
+  max_poly_x: 4

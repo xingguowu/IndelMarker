@@ -37,7 +37,20 @@ def primer_targets(vcf):
 
 if STRATEGY == "1":
     S1 = config["strategy1"]
-    REF, QUERY, CHR = S1["reference"], S1["query"], S1["chromosome"]
+    MODE = S1.get("mode", "assemblies")
+    if MODE not in ("assemblies","pacbio"):
+        raise ValueError("strategy1.mode must be assemblies or pacbio")
+    REF, CHR = S1["reference"], S1["chromosome"]
+    if MODE == "assemblies":
+        QUERY = S1["query"]
+    else:
+        PAC_READS = S1["reads"]
+        if isinstance(PAC_READS,str):
+            PAC_READS = [PAC_READS]
+        if not PAC_READS:
+            raise ValueError("strategy1.reads must name one or more HiFi files")
+        if THREADS < 2:
+            raise ValueError("PacBio mode requires at least two cores")
     S1_PRESET = S1.get("preset", "asm5")
     FINAL = f"{OUT}/strategy1/filtered_indels.vcf"
 elif STRATEGY == "2":
@@ -108,7 +121,26 @@ rule all:
 # ---------------------------------------------------------------------------
 # Strategy 1: chromosome-scale assemblies -> SyRI -> InDel primers
 # ---------------------------------------------------------------------------
-if STRATEGY == "1":
+if STRATEGY == "1" and MODE == "pacbio":
+    rule s1_pacbio:
+        input: ref=REF, reads=PAC_READS, script="scripts/pacbio.py"
+        output:
+            filtered=FINAL, table=f"{OUT}/strategy1/loci.tsv",
+            reference=f"{OUT}/strategy1/pacbio/reference.fa",
+            calls=f"{OUT}/strategy1/pacbio/pbsv.vcf",
+            report=f"{OUT}/strategy1/pacbio/run.json"
+        threads: min(THREADS, 8)
+        params:
+            dest=f"{OUT}/strategy1", sample=S1.get("sample","HiFi"),
+            lo=S1.get("min_indel_length",100), hi=S1.get("max_indel_length",500),
+            mapper=TOOLS.get("pbmm2","pbmm2"), caller=TOOLS.get("pbsv","pbsv")
+        shell:
+            "{PYTHON:q} {input.script:q} --reference {input.ref:q} --reads {input.reads:q} "
+            "--chromosome {CHR:q} --outdir {params.dest:q} --sample {params.sample:q} "
+            "--min {params.lo} --max {params.hi} --threads {threads} "
+            "--samtools {SAMTOOLS:q} --pbmm2 {params.mapper:q} --pbsv {params.caller:q}"
+
+if STRATEGY == "1" and MODE == "assemblies":
     rule s1_extract_chromosome:
         input: ref=REF, query=QUERY
         output: ref=f"{OUT}/strategy1/fasta/ref.{CHR}.fa", query=f"{OUT}/strategy1/fasta/query.{CHR}.fa"
@@ -224,11 +256,14 @@ if STRATEGY == "2":
 
 # Shared primer3 steps for strategies 1 and 2.
 if STRATEGY in {"1", "2"}:
+    PAC = STRATEGY == "1" and MODE == "pacbio"
+    PRIMER_REF = f"{OUT}/strategy1/pacbio/reference.fa" if PAC else REF
     rule make_primer3_input:
-        input: vcf=FINAL, reference=REF
+        input: vcf=FINAL, reference=PRIMER_REF, settings=["scripts/pacbio.settings"] if PAC else []
         output: f"{OUT}/primer3/primer3_input.txt"
         params:
             flank=config.get("primer3", {}).get("flank", 400),
+            profile="--pacbio" if PAC else "",
             product_range=config.get("primer3", {}).get("product_size_range", "250-700"),
             num_return=config.get("primer3", {}).get("num_return", 3),
             optimal_size=config.get("primer3", {}).get("optimal_primer_size", 24),
@@ -242,18 +277,22 @@ if STRATEGY in {"1", "2"}:
             max_ns=config.get("primer3", {}).get("max_ns_accepted", 0),
             max_poly_x=config.get("primer3", {}).get("max_poly_x", 4)
         shell:
-            "mkdir -p {OUT}/primer3; {PYTHON} scripts/vcf_to_primer3.py --vcf {input.vcf} --reference {input.reference} --output {output} --flank {params.flank} --product-size-range {params.product_range} --num-return {params.num_return} --optimal-primer-size {params.optimal_size} --min-primer-size {params.min_size} --max-primer-size {params.max_size} --optimal-tm {params.optimal_tm} --min-tm {params.min_tm} --max-tm {params.max_tm} --min-gc-percent {params.min_gc} --max-gc-percent {params.max_gc} --max-ns-accepted {params.max_ns} --max-poly-x {params.max_poly_x}"
+            "mkdir -p {OUT}/primer3; {PYTHON} scripts/vcf_to_primer3.py {params.profile} --vcf {input.vcf} --reference {input.reference} --output {output} --flank {params.flank} --product-size-range {params.product_range} --num-return {params.num_return} --optimal-primer-size {params.optimal_size} --min-primer-size {params.min_size} --max-primer-size {params.max_size} --optimal-tm {params.optimal_tm} --min-tm {params.min_tm} --max-tm {params.max_tm} --min-gc-percent {params.min_gc} --max-gc-percent {params.max_gc} --max-ns-accepted {params.max_ns} --max-poly-x {params.max_poly_x}"
 
     rule run_primer3:
-        input: rules.make_primer3_input.output
+        input:
+            targets=rules.make_primer3_input.output,
+            runner=["scripts/primer_batch.py"] if PAC else []
         output: f"{OUT}/primer3/primer3_output.txt"
+        threads: THREADS if PAC else 1
         shell:
-            "if [ -s {input} ]; then {PRIMER3} < {input} > {output}; else : > {output}; fi"
+            ("{PYTHON:q} {input.runner:q} {PRIMER3:q} {threads} < {input.targets:q} > {output:q}" if PAC else
+             "if [ -s {input.targets:q} ]; then {PRIMER3:q} < {input.targets:q} > {output:q}; else : > {output:q}; fi")
 
     rule export_primer_excel:
         input:
             vcf=FINAL,
-            reference=REF,
+            reference=PRIMER_REF,
             primer3=rules.run_primer3.output
         output:
             f"{OUT}/primer3/primer_markers.xlsx"

@@ -21,7 +21,12 @@ p.add_argument("--optimal-primer-size", type=int, default=24); p.add_argument("-
 p.add_argument("--optimal-tm", type=float, default=60); p.add_argument("--min-tm", type=float, default=57); p.add_argument("--max-tm", type=float, default=60)
 p.add_argument("--min-gc-percent", type=float, default=40); p.add_argument("--max-gc-percent", type=float, default=60)
 p.add_argument("--max-ns-accepted", type=int, default=0); p.add_argument("--max-poly-x", type=int, default=4)
+p.add_argument("--pacbio",action="store_true")
 a = p.parse_args()
+from pathlib import Path
+settings = Path(__file__).with_name('pacbio.settings').read_text() if a.pacbio else ''
+if not 1 <= a.num_return <= 3:
+    p.error("num_return must be between 1 and 3")
 if not (0 < a.min_primer_size <= a.optimal_primer_size <= a.max_primer_size):
     p.error("primer sizes must satisfy 0 < min <= optimal <= max")
 if not (0 < a.min_tm <= a.optimal_tm <= a.max_tm):
@@ -30,14 +35,16 @@ if not (0 <= a.min_gc_percent <= a.max_gc_percent <= 100):
     p.error("GC percentages must satisfy 0 <= min <= max <= 100")
 seqs = fasta(a.reference)
 with open(a.vcf) as src, open(a.output, "w") as dst:
-    for line in src:
+    for record,line in enumerate(src):
         if line.startswith("#"): continue
         chrom, pos, _, ref, alt, *_ = line.rstrip().split("\t")
         if chrom not in seqs or "," in alt: continue
         pos = int(pos); left = max(0, pos - 1 - a.flank); right = min(len(seqs[chrom]), pos - 1 + len(ref) + a.flank)
         template = seqs[chrom][left:right]; target_start = pos - 1 - left
+        if a.pacbio and template[target_start:target_start+len(ref)] != ref.upper():
+            raise ValueError(f"VCF REF mismatch at {chrom}:{pos}")
         dst.write(
-            f"SEQUENCE_ID={chrom}_{pos}\nSEQUENCE_TEMPLATE={template}\nSEQUENCE_TARGET={target_start},{len(ref)}\n"
+            f"{settings}SEQUENCE_ID={chrom}_{pos}_{record}\nSEQUENCE_TEMPLATE={template}\nSEQUENCE_TARGET={target_start},{len(ref)}\n"
             f"PRIMER_TASK=generic\nPRIMER_PICK_LEFT_PRIMER=1\nPRIMER_PICK_RIGHT_PRIMER=1\n"
             f"PRIMER_NUM_RETURN={a.num_return}\nPRIMER_PRODUCT_SIZE_RANGE={a.product_size_range}\n"
             f"PRIMER_OPT_SIZE={a.optimal_primer_size}\nPRIMER_MIN_SIZE={a.min_primer_size}\nPRIMER_MAX_SIZE={a.max_primer_size}\n"

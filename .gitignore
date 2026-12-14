@@ -49,3 +49,6 @@ examples/thp3_20Mb/reference_results/*
 !examples/thp3_20Mb/reference_results/*.json
 examples/thp3_20Mb/raw_wgs/
 examples/thp3_20Mb/results/
+
+# The complete chromosome is distributed with the HiFi release.
+/examples/pacbio/B73.chr3.fa

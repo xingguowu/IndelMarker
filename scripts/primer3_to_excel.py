@@ -24,7 +24,7 @@ def fasta(path):
 def variants(path, reference, flank):
     records = {}
     with open(path) as handle:
-        for line in handle:
+        for record,line in enumerate(handle):
             if line.startswith("#"):
                 continue
             chrom, pos, _, ref, alt, *_ = line.rstrip().split("\t")
@@ -36,7 +36,7 @@ def variants(path, reference, flank):
             target = pos - 1 - left
             template = reference[chrom][left:right]
             marked = template[:target] + "[" + template[target:target + len(ref)] + "]" + template[target + len(ref):]
-            records[f"{chrom}_{pos}"] = [chrom, pos, ref, alt, abs(len(ref) - len(alt)), marked]
+            records[f"{chrom}_{pos}_{record}"] = [chrom, pos, ref, alt, abs(len(ref) - len(alt)), marked]
     return records
 
 
@@ -79,7 +79,7 @@ def write_xlsx(path, rows):
             name = chr(65 + remainder) + name
         return name
     def cell(col, row, value):
-        text = escape(str(value or ""))
+        text = escape(str(value if value is not None else ""))
         return f'<c r="{col}{row}" t="inlineStr"><is><t>{text}</t></is></c>'
     sheet_rows = []
     for row_number, row in enumerate(rows, 1):
@@ -118,7 +118,8 @@ for n in range(1, 4):
 rows = [headers]
 for identifier, metadata in records.items():
     row = list(metadata)
-    entry = results.get(identifier, {})
+    entry = results[identifier]
+    if entry.get("PRIMER_ERROR"): raise ValueError(entry["PRIMER_ERROR"])
     for n in range(3):
         row += primer_values(entry, n)
     rows.append(row)

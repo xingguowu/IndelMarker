@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+if [[ -f .runtime/.indelmarker-ready && -z ${INDELMARKER_LAUNCHED:-} ]]; then
+  export INDELMARKER_LAUNCHED=1
+  exec bash scripts/run_offline.sh bash ./indelmarker "$@"
+fi
+case "${1:-}" in
+  ""|-h|--help) echo "Usage: ./indelmarker {assemblies|pacbio|reads|genes|config.yaml} [--dry-run] [--cores N]"; exit 0 ;;
+  assemblies) cfg=examples/maize/strategy1/config.yaml ;;
+  pacbio) cfg=examples/pacbio/config.yaml ;;
+  reads) cfg=examples/maize/strategy2/config.yaml ;;
+  genes) cfg=examples/maize/strategy3/config.yaml ;;
+  *) cfg="$1" ;;
+esac
+shift
+[[ -f "$cfg" ]] || { echo "Missing configuration: $cfg" >&2; exit 2; }
+cores=$(python -c 'import sys,yaml; print(int(yaml.safe_load(open(sys.argv[1])).get("threads", 8)))' "$cfg")
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--Xmx4g}"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+exec snakemake --cores "$cores" --configfile "$cfg" --rerun-incomplete "$@"

@@ -1,4 +1,21 @@
-# Offline installation: Linux x86_64, glibc 2.28 or newer
+# Offline installation
+
+InDelMarker implements three CornMarker strategies for developing InDel markers. Strategy I accepts either genome assemblies or PacBio HiFi reads. Strategy II processes paired-end reads or indexed parental BAMs. Strategy III generates parental gene alignments for manual inspection.
+
+## Quick start for Linux
+
+Download the [complete offline bundle](https://github.com/xingguowu/IndelMarker/releases/download/pacbio-2026.12.14/InDelMarker-linux-x86_64.tar.gz) and its [SHA-256 checksums](https://github.com/xingguowu/IndelMarker/releases/download/pacbio-2026.12.14/InDelMarker-SHA256SUMS.txt). Use x86-64 Linux with glibc 2.28 or later. The full bundle includes the runtime and all four examples below.
+
+```bash
+grep '  InDelMarker-linux-x86_64.tar.gz$' InDelMarker-SHA256SUMS.txt | sha256sum -c -
+tar -xzf InDelMarker-linux-x86_64.tar.gz
+cd InDelMarker
+bash install.sh
+```
+
+Run `./indelmarker pacbio` for the HiFi example. See the [project README](../README.md) for the other commands.
+
+## Archived October 2026 bundle
 
 Use the complete `InDelMarker-offline-linux-x86_64-glibc2.28.tar.gz` release bundle and its SHA-256 file. The ordinary GitHub source ZIP contains application code and examples; it does not contain the binary runtime.
 
